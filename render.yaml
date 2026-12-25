@@ -1,0 +1,22 @@
+# Render Blueprint: free web service. The database is a free Neon PostgreSQL project.
+services:
+  - type: web
+    name: sudalaimadan-temple
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm --prefix server ci && npm --prefix client ci --include=dev && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
