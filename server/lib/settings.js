@@ -40,7 +40,7 @@ const DEFAULTS = {
 };
 
 async function getSettings() {
-  const { rows } = await query('SELECT key, value FROM settings');
+  const { rows } = await query('SELECT `key`, value FROM settings');
   const out = JSON.parse(JSON.stringify(DEFAULTS));
   for (const r of rows) {
     try {
@@ -55,9 +55,9 @@ async function getSettings() {
 
 async function setSetting(key, value) {
   const v = JSON.stringify(value);
-  const { rows } = await query('SELECT key FROM settings WHERE key = $1', [key]);
-  if (rows.length) await query('UPDATE settings SET value = $1 WHERE key = $2', [v, key]);
-  else await query('INSERT INTO settings (key, value) VALUES ($1, $2)', [key, v]);
+  const { rows } = await query('SELECT `key` FROM settings WHERE `key` = ?', [key]);
+  if (rows.length) await query('UPDATE settings SET value = ? WHERE `key` = ?', [v, key]);
+  else await query('INSERT INTO settings (`key`, value) VALUES (?, ?)', [key, v]);
 }
 
 module.exports = { DEFAULTS, SECTIONS, blank, getSettings, setSetting };

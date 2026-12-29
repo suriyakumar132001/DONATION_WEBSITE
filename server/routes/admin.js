@@ -20,7 +20,7 @@ const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHead
 router.post('/login', loginLimiter, wrap(async (req, res) => {
   const p = z.object({ email: z.string().trim().toLowerCase().max(200), password: z.string().max(200) }).safeParse(req.body);
   if (!p.success) throw new HttpError(400, 'Email and password are required.');
-  const { rows } = await query('SELECT id, email, password_hash FROM admins WHERE email = $1', [p.data.email]);
+  const { rows } = await query('SELECT id, email, password_hash FROM admins WHERE email = ?', [p.data.email]);
   const admin = rows[0];
   const ok = await bcrypt.compare(p.data.password, admin ? admin.password_hash : DUMMY_HASH);
   if (!admin || !ok) throw new HttpError(401, 'Invalid email or password.');
@@ -47,9 +47,9 @@ router.get('/me', (req, res) => res.json({ email: req.admin.email }));
 router.post('/password', wrap(async (req, res) => {
   const p = z.object({ current: z.string(), next: z.string().min(10, 'New password must be at least 10 characters').max(200) }).safeParse(req.body);
   if (!p.success) throw new HttpError(400, p.error.issues[0].message);
-  const { rows } = await query('SELECT password_hash FROM admins WHERE id = $1', [req.admin.sub]);
+  const { rows } = await query('SELECT password_hash FROM admins WHERE id = ?', [req.admin.sub]);
   if (!rows[0] || !(await bcrypt.compare(p.data.current, rows[0].password_hash))) throw new HttpError(400, 'Current password is incorrect.');
-  await query('UPDATE admins SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(p.data.next, 12), req.admin.sub]);
+  await query('UPDATE admins SET password_hash = ? WHERE id = ?', [await bcrypt.hash(p.data.next, 12), req.admin.sub]);
   res.json({ ok: true });
 }));
 
@@ -83,17 +83,18 @@ router.patch('/donations/:id', wrap(async (req, res) => {
   if (!p.success) throw new HttpError(400, 'Invalid status or remarks.');
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id)) throw new HttpError(400, 'Invalid id.');
-  const verifiedAt = p.data.status === 'VERIFIED' ? new Date().toISOString() : null;
-  const r = await query('UPDATE donations SET status = $1, admin_remarks = $2, verified_at = $3 WHERE id = $4 RETURNING *',
+  const verifiedAt = p.data.status === 'VERIFIED' ? new Date() : null;
+  await query('UPDATE donations SET status = ?, admin_remarks = ?, verified_at = ? WHERE id = ?',
     [p.data.status, p.data.remarks || null, verifiedAt, id]);
-  if (!r.rows.length) throw new HttpError(404, 'Donation not found.');
-  res.json(mapDonation(r.rows[0]));
+  const { rows } = await query('SELECT * FROM donations WHERE id = ?', [id]);
+  if (!rows.length) throw new HttpError(404, 'Donation not found.');
+  res.json(mapDonation(rows[0]));
 }));
 
 // Screenshots are never exposed publicly - only through this authenticated route.
 router.get('/donations/:id/screenshot', wrap(async (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const { rows } = await query('SELECT screenshot FROM donations WHERE id = $1', [id]);
+  const id = parseInt(req.params.id, 10) || 0;
+  const { rows } = await query('SELECT screenshot FROM donations WHERE id = ?', [id]);
   const file = rows[0] && rows[0].screenshot;
   if (!file) throw new HttpError(404, 'No screenshot.');
   await sendImage(res, PRIVATE, file, 'private, no-store');
@@ -216,13 +217,14 @@ router.post('/gallery', memory.single('file'), wrap(async (req, res) => {
   if (!category) throw new HttpError(400, 'Invalid category.');
   const name = await saveImage(req.file.buffer, PUBLIC);
   const caption = String(req.body.caption || '').trim().slice(0, 200) || null;
-  await query('INSERT INTO gallery (category, caption, file) VALUES ($1,$2,$3)', [category, caption, name]);
+  await query('INSERT INTO gallery (category, caption, file) VALUES (?,?,?)', [category, caption, name]);
   res.status(201).json({ ok: true });
 }));
 router.delete('/gallery/:id', wrap(async (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const r = await query('DELETE FROM gallery WHERE id = $1 RETURNING file', [id]);
-  if (r.rows[0]) await removeFile(PUBLIC, r.rows[0].file);
+  const id = parseInt(req.params.id, 10) || 0;
+  const { rows } = await query('SELECT file FROM gallery WHERE id = ?', [id]);
+  await query('DELETE FROM gallery WHERE id = ?', [id]);
+  if (rows[0]) await removeFile(PUBLIC, rows[0].file);
   res.json({ ok: true });
 }));
 
@@ -238,7 +240,7 @@ const parseSponsor = (body) => {
   return p.data;
 };
 const findSponsor = async (req) => {
-  const { rows } = await query('SELECT * FROM sponsors WHERE id = $1', [parseInt(req.params.id, 10) || 0]);
+  const { rows } = await query('SELECT * FROM sponsors WHERE id = ?', [parseInt(req.params.id, 10) || 0]);
   if (!rows.length) throw new HttpError(404, 'Not found.');
   return rows[0];
 };
@@ -248,26 +250,26 @@ router.get('/sponsors', wrap(async (_req, res) => {
 }));
 router.post('/sponsors', wrap(async (req, res) => {
   const s = parseSponsor(req.body);
-  await query('INSERT INTO sponsors (name, link, active) VALUES ($1,$2,$3)', [s.name, s.link, s.active]);
+  await query('INSERT INTO sponsors (name, link, active) VALUES (?,?,?)', [s.name, s.link, s.active]);
   res.status(201).json({ ok: true });
 }));
 router.put('/sponsors/:id', wrap(async (req, res) => {
   const { id } = await findSponsor(req);
   const s = parseSponsor(req.body);
-  await query('UPDATE sponsors SET name = $1, link = $2, active = $3 WHERE id = $4', [s.name, s.link, s.active, id]);
+  await query('UPDATE sponsors SET name = ?, link = ?, active = ? WHERE id = ?', [s.name, s.link, s.active, id]);
   res.json({ ok: true });
 }));
 router.post('/sponsors/:id/image', memory.single('file'), wrap(async (req, res) => {
   const old = await findSponsor(req);
   if (!req.file) throw new HttpError(400, 'Choose an image file.');
   const name = await saveImage(req.file.buffer, PUBLIC);
-  await query('UPDATE sponsors SET image = $1 WHERE id = $2', [name, old.id]);
+  await query('UPDATE sponsors SET image = ? WHERE id = ?', [name, old.id]);
   await removeFile(PUBLIC, old.image);
   res.json({ ok: true });
 }));
 router.delete('/sponsors/:id', wrap(async (req, res) => {
   const old = await findSponsor(req);
-  await query('DELETE FROM sponsors WHERE id = $1', [old.id]);
+  await query('DELETE FROM sponsors WHERE id = ?', [old.id]);
   await removeFile(PUBLIC, old.image);
   res.json({ ok: true });
 }));

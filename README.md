@@ -1,6 +1,6 @@
 # Sudalaimadan Swamy Temple – Kumbabishekam Donation Website
 
-React + Vite + Tailwind + Framer Motion (client) · Node + Express + PostgreSQL (server).
+React + Vite + Tailwind + Framer Motion (client) · Node + Express + MySQL (server).
 The site opens in Tamil by default (தமிழ் / English toggle in the top bar).
 
 ## Run locally
@@ -9,7 +9,7 @@ npm run install:all
 copy server\.env.example server\.env      # fill in values
 npm run dev                               # site: http://localhost:5173  admin: /admin
 ```
-Without `DATABASE_URL` the server uses a NON-persistent in-memory database (development only);
+Without `DATABASE_URL` the server uses a temporary local MySQL that loses its data on restart (development only);
 the admin password is printed once in the console. Set `DATABASE_URL`, `JWT_SECRET`,
 `ADMIN_EMAIL`, `ADMIN_PASSWORD` before real use.
 

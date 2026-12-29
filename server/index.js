@@ -66,7 +66,7 @@ async function seedAdmin() {
     if (process.env.NODE_ENV === 'production') { console.error('Set ADMIN_PASSWORD (min 10 chars) for first run.'); process.exit(1); }
     password = crypto.randomBytes(9).toString('base64url'); generated = true;
   }
-  await query('INSERT INTO admins (email, password_hash) VALUES ($1,$2)', [email, await bcrypt.hash(password, 12)]);
+  await query('INSERT INTO admins (email, password_hash) VALUES (?,?)', [email, await bcrypt.hash(password, 12)]);
   console.log(generated ? `[SETUP] Admin created. Email: ${email}  Temporary password: ${password}  (change it after login)` : `[SETUP] Admin created for ${email}`);
 }
 

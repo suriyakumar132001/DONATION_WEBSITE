@@ -25,21 +25,21 @@ async function saveImage(buf, isPublic) {
   const ext = sniff(buf);
   if (!ext) throw new HttpError(400, 'Only JPG, PNG or WEBP images are allowed.');
   const name = crypto.randomBytes(16).toString('hex') + '.' + ext;
-  await query('INSERT INTO files (name, is_public, data) VALUES ($1, $2, $3)', [name, isPublic, buf.toString('base64')]);
+  await query('INSERT INTO files (name, is_public, data) VALUES (?, ?, ?)', [name, isPublic, buf]);
   return name;
 }
 
 async function removeFile(isPublic, name) {
   if (!name) return;
-  await query('DELETE FROM files WHERE name = $1 AND is_public = $2', [path.basename(name), isPublic]);
+  await query('DELETE FROM files WHERE name = ? AND is_public = ?', [path.basename(name), isPublic]);
 }
 
 // Sends a stored image; returns 404 unless its visibility matches.
 async function sendImage(res, isPublic, name, cacheControl) {
-  const { rows } = await query('SELECT data FROM files WHERE name = $1 AND is_public = $2', [path.basename(name), isPublic]);
+  const { rows } = await query('SELECT data FROM files WHERE name = ? AND is_public = ?', [path.basename(name), isPublic]);
   if (!rows.length) throw new HttpError(404, 'File missing.');
   res.set('Cache-Control', cacheControl);
-  res.type(path.extname(name)).send(Buffer.from(rows[0].data, 'base64'));
+  res.type(path.extname(name)).send(rows[0].data);
 }
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);

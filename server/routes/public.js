@@ -64,7 +64,7 @@ router.post('/donations', submitLimiter, memory.single('screenshot'), wrap(async
   }
   const d = parsed.data;
 
-  const dup = await query('SELECT id FROM donations WHERE txn_id = $1', [d.txnId]);
+  const dup = await query('SELECT id FROM donations WHERE txn_id = ?', [d.txnId]);
   if (dup.rows.length) return res.status(409).json({ error: 'This transaction ID has already been submitted.', errors: { txnId: 'This transaction ID has already been submitted.' } });
 
   const shot = req.file ? await saveImage(req.file.buffer, PRIVATE) : null;
@@ -72,11 +72,11 @@ router.post('/donations', submitLimiter, memory.single('screenshot'), wrap(async
     // Status is ALWAYS PENDING on submission - only an admin can verify.
     await query(
       `INSERT INTO donations (name, mobile, email, city, amount, txn_id, payment_date, screenshot, message, display_name, show_amount, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'PENDING')`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,'PENDING')`,
       [d.name, d.mobile, d.email, d.city, d.amount, d.txnId, d.paymentDate, shot, d.message, d.displayName, d.showAmount]);
   } catch (e) {
     await removeFile(PRIVATE, shot);
-    if (e.code === '23505') return res.status(409).json({ error: 'This transaction ID has already been submitted.', errors: { txnId: 'This transaction ID has already been submitted.' } });
+    if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'This transaction ID has already been submitted.', errors: { txnId: 'This transaction ID has already been submitted.' } });
     throw e;
   }
   res.status(201).json({ ok: true, status: 'PENDING' });
